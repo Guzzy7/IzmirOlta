@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Körfez Olta</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: harita solda tam yükseklik, sağda nokta paneli; telefonda panel alttan açılır */
+:root{
+  --bg:#eef3f2; --panel:#fbfcfb; --ink:#10283a; --muted:#566b78; --line:#d5e0df;
+  --accent:#e0602a; --sea:#1f6f8b; --chip:#e4eeed;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif;
+  --body:"IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c1a24; --panel:#112432; --ink:#e3edf0; --muted:#93a8b3; --line:#21394a;
+  --accent:#f07a45; --sea:#5bb0cc; --chip:#183244; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c1a24; --panel:#112432; --ink:#e3edf0; --muted:#93a8b3; --line:#21394a;
+  --accent:#f07a45; --sea:#5bb0cc; --chip:#183244; color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--body)}
+.app{display:grid;grid-template-columns:1fr 400px;height:100%}
+#map{height:100%;min-height:0;background:#cfe0e4}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column;min-width:0}
+header{padding:16px 20px 12px;border-bottom:1px solid var(--line)}
+h1{font:700 26px/1 var(--display);letter-spacing:.02em;margin:0;text-transform:uppercase}
+h1 span{color:var(--accent)}
+.sub{color:var(--muted);font-size:12.5px;margin-top:4px}
+.layers{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12.5px}
+.layers label{display:flex;gap:6px;align-items:center;cursor:pointer}
+#panel{padding:16px 20px 24px;display:flex;flex-direction:column;gap:16px}
+.empty{color:var(--muted)}
+.empty p{margin:0 0 8px}
+.spotlist{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.spotlist button{all:unset;cursor:pointer;padding:7px 10px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink)}
+.spotlist button:hover,.spotlist button:focus-visible{background:var(--chip)}
+.spotlist small{color:var(--muted)}
+h2{font:700 28px/1.05 var(--display);margin:0;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.tag.zone{background:var(--sea);color:var(--panel)}
+.cond{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.cond div{background:var(--chip);border-radius:6px;padding:8px}
+.cond b{display:block;font:500 16px var(--mono);font-variant-numeric:tabular-nums}
+.cond span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.sec{font:700 15px var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 -8px}
+.block{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.block h3{margin:0 0 2px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.fishrows{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.fishrow{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:9px 12px;border-top:1px solid var(--line);font-size:13px}
+.fishrow:first-child{border-top:0}
+.fishrow b{font:700 17px/1.2 var(--display);letter-spacing:.02em;color:var(--sea);text-transform:uppercase}
+.fishrow .bait{min-width:0}
+.fishrow .rig{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+ul.list{margin:0;padding-left:18px;font-size:13px}
+ul.list li{margin:2px 0}
+.legend{font-size:12px;color:var(--muted)}
+.leaflet-container{font-family:var(--body)}
+.info{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;margin:10px 0 0;font-size:13.5px}
+.info dt{color:var(--muted)}
+.info dd{margin:0;font-weight:500}
+.dist-pop .leaflet-popup-content{margin:6px 12px}
+.pop-dist{font:500 15px var(--mono)}
+.pop b{font:500 15px var(--mono)}
+.spot-pin{background:var(--accent);border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-rows:48vh 1fr}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  header,#panel{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="map"></div>
+  <aside>
+    <header>
+      <h1>Körfez <span>Olta</span></h1>
+      <div class="sub">İzmir Körfezi kıyı balıkçılığı · prototip</div>
+      <div class="layers">
+        <label><input type="checkbox" id="lyrDepth" checked> Derinlik renkleri</label>
+        <label><input type="checkbox" id="lyrContour" checked> Kontur çizgileri</label>
+      </div>
+    </header>
+    <div id="panel"></div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Bilgiler web araştırmasından derlendi (forumlar, yerel haberler, balıkçılık rehberleri,
+// Ege Üniv. 2016 iç körfez amatör balıkçılık çalışması). Kaynak listesi şimdilik arayüzde gösterilmiyor.
+// fish: [balık, yem, (opsiyonel) takım]
+
+
+const SPOTS = [
+ {id:"urla",name:"Urla İskele · Karantina yolu",lat:38.36767,lon:26.78299,brg:300,zone:"Dış körfez",
+  bottom:"Kayalık ve kumluk; Karantina Adası yolu boyunca taşlık",
+  fish:[
+   ["Çipura","Boru kurdu, yengeç, mamun; dalgalı havada iri sardalya","Dip takımı ya da şamandıralı takım, 6 no iğne"],
+   ["Mırmır","Zargana parçası, boru kurdu, mamun","Şamandıralı takım, 6 no iğne"],
+   ["Levrek","İri sardalya, canlı yem; akıntılı kayalık kenarı","Dip takımı ya da spin"],
+   ["Kefal","Ekmek (yüzeyden)","Şamandıralı yüzey takımı"],
+   ["İstavrit","Çapari","Çapari"],
+   ["Eşkina","Boru kurdu, karides","Dip takımı, akşam ve gece"],
+   ["Mercan","Boru kurdu, karides, sardalya","Dip takımı"],
+   ["Karagöz","Boru kurdu, mamun","Dip takımı"],
+   ["Lidaki","Boru kurdu, mamun (küçük iğne)","Hafif dip takımı"]],
+  timing:"Sabah 09:00'a kadar ve gün batımından karanlığa kadar. Gündüz iskele kalabalık. Eylülden sonrası daha verimli.",
+  tips:["Karantina Adası yolunun iki yanına atış","İskeleden Çeşme yönüne yürüyüp sığlıktan şamandıralı atış","Deniz dalgalıyken dip takımına geç","İskeledeki dükkânda boru kurdu, mamun, madya ve sülünez bulunuyor","Karantina Adası'nın kendisine giriş kısıtlı"]},
+
+ {id:"guzelbahce",name:"Güzelbahçe Sahili",lat:38.37810,lon:26.88812,brg:0,zone:"Orta körfez",
+  bottom:"Mendirekler, taşlık alanlar, kıyıya yakın derin bölgeler",
+  fish:[
+   ["Çipura","Boru kurdu, mamun, karides","Dip takımı"],
+   ["Levrek","Karides, sardalya","Dip takımı ya da spin"],
+   ["Karagöz","Boru kurdu, mamun","Dip takımı; yaz geceleri daha verimli"],
+   ["İstavrit","Çapari","Çapari"]],
+  timing:"Gün doğumu ve akşam saatleri. Çipura ve levrek ilkbaharda hareketlenir.",
+  tips:["Mendirek ve taşlık kenarları tercih ediliyor","2,40–3,60 m kamış ve 3000–5000 makine öneriliyor"]},
+
+ {id:"inciralti",name:"İnciraltı",lat:38.41141,lon:27.03409,brg:47,zone:"Orta körfez",
+  bottom:"Sığ; çamur ve kum",
+  fish:[
+   ["Çipura","Boru kurdu, mamun, sardalya dilimi","Dip takımı, uzun atış"],
+   ["Levrek","Silikon, canlı karides","Spin ya da şamandıralı canlı yem"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Sabah erken ve gün batımı.",
+  tips:["Bu noktaya özel kaynak az; bilgiler iç körfez geneli için bildirilen türlere dayanıyor","Kıyı sığ olduğu için uzun atış gerekir"]},
+
+ {id:"uckuyular",name:"Üçkuyular İskelesi",lat:38.40401,lon:27.07080,brg:33,zone:"İç körfez",
+  bottom:"Çamur, yer yer moloz ve kum",
+  fish:[
+   ["Çipura","Boru kurdu, mamun, sardalya dilimi","Dip takımı"],
+   ["Levrek","Silikon, canlı karides","Spin / LRF, gece"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Sabah erken ve akşam.",
+  tips:["Bu noktaya özel kaynak az; iç körfezde en çok çipura, ardından levrek ve kefal tutulduğu bildiriliyor"]},
+
+ {id:"goztepe",name:"Göztepe Sahili",lat:38.40213,lon:27.09267,brg:322,zone:"İç körfez",
+  bottom:"Taş dolgu kıyı, önü çamur",
+  fish:[
+   ["Çipura","Boru kurdu, mamun, sardalya dilimi","Dip takımı"],
+   ["Levrek","Silikon, canlı karides","Spin / LRF, gece"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Sabah erken ve akşam.",
+  tips:["2016'daki saha çalışmasında Göztepe, iç körfezde en yüksek av verimine sahip noktalardan biri çıktı","Yelkenli İskele mevkii kıyıdan olta atılan bir yer"]},
+
+ {id:"konak",name:"Konak İskelesi",lat:38.41947,lon:27.12660,brg:298,zone:"İç körfez",
+  bottom:"Çamur",
+  fish:[
+   ["Çipura","Boru kurdu, mamun, karides","Dip takımı"],
+   ["Levrek","Silikon, canlı karides","Spin / LRF"],
+   ["İstavrit","Çapari","Çapari"],
+   ["İzmarit","Karides ya da mamun parçası, çapari","Küçük iğneli çapari"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"],
+   ["Karagöz","Boru kurdu, mamun","Dip takımı"]],
+  timing:"Akşam saatleri en hareketli zaman.",
+  tips:["Konak–Karataş arası kıyı balıkçıların yoğun olduğu bir şerit","2016 saha çalışmasında Konak, en yüksek av verimli noktalar arasında"]},
+
+ {id:"pasaport",name:"Pasaport İskelesi",lat:38.43238,lon:27.13596,brg:320,zone:"İç körfez",
+  bottom:"Çamur, taş dolgu",
+  fish:[
+   ["Çipura","Mamun, yengeç, boru kurdu","Dip takımı"],
+   ["Lidaki","Mamun, boru kurdu (küçük iğne)","Hafif dip takımı"],
+   ["Levrek","Silikon, canlı karides","Spin / LRF"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Sabah erken ve gün batımı.",
+  tips:["Kordon boyunca çipura sürüleri geçtiği bildiriliyor"]},
+
+ {id:"alsancak",name:"Alsancak Kordon",lat:38.43670,lon:27.13981,brg:309,zone:"İç körfez",
+  bottom:"Çamur; kordon önü yaklaşık 9 m (beş kulaç)",
+  fish:[
+   ["Çipura","Mamun, yengeç, kurt, sülünez","Kurşunlu dip takımı"],
+   ["Lidaki","Mamun, kurt","Hafif dip takımı"],
+   ["İsparoz","Mamun, kurt","Hafif dip takımı"],
+   ["Levrek","Silikon, canlı karides","Spin / LRF"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Günün her saatinde balıkçı var; sabah erken ve akşam daha verimli.",
+  tips:["Kordon'da zaman zaman vatoz da oltaya takılıyor"]},
+
+ {id:"karsiyaka",name:"Karşıyaka İskelesi",lat:38.45087,lon:27.11491,brg:145,zone:"İç körfez",
+  bottom:"Çoğunlukla kara çamur, yer yer moloz ve kum",
+  fish:[
+   ["Çipura","Boru kurdu, mamun, madya, kum yengeci","Dip takımı; Nisan–Mayıs verimli"],
+   ["Lidaki","Boru kurdu, mamun","Hafif dip takımı; Nisan–Mayıs"],
+   ["Mırmır","Boru kurdu, mamun","Dip takımı; Eylülden itibaren"],
+   ["İsparoz","Mamun, boru kurdu","Hafif dip takımı"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Kasım–Aralık'ta yumuşak yemler (boru kurdu, mamun) daha iyi çalışıyor.",
+  tips:["Karşıyaka ile Bostanlı iskeleleri arası kıyı boyunca atılabiliyor","Çipura zaman zaman kıyıya 15 m'ye kadar yaklaşıyor"]},
+
+ {id:"bostanli",name:"Bostanlı İskelesi",lat:38.45209,lon:27.10121,brg:213,zone:"İç körfez",
+  bottom:"Kumluk; rıhtım önü orta derinlik, aydınlık kıyı",
+  fish:[
+   ["Çipura","1 cm sardalya dilimi (kılçığa sarılı) en iyisi; boru kurdu, mamun","Çift iğneli dip takımı, 1–2 no iğne, 50 g kurşun, 0,30 misina"],
+   ["Levrek","Gece pembe ya da fosforlu silikon; spin sahteleri","LRF ya da spin; iskelenin sağındaki dalgakıran"],
+   ["Mırmır","Canlı boru kurdu, mamun","Gezer kurşunlu tek iğne dip takımı"],
+   ["Granyöz","Canlı boru kurdu, mamun","Gezer kurşunlu tek iğne dip takımı"],
+   ["İstavrit","Çapari","Çapari"],
+   ["Sardalya","Çapari","Çapari"],
+   ["Karagöz","Boru kurdu, mamun","Dip takımı"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Sabah erken; mendirek akşamları ve hafta sonu kalabalık. Bir kullanıcı Ekim'de 13:30–15:00 arası 4 çipura bildirmiş.",
+  tips:["3,10 m kamış örnek kurulum olarak verilmiş","Mendirek yeni başlayanlar için pratik"]},
+
+ {id:"mavisehir",name:"Mavişehir · Denizkent önü",lat:38.46716,lon:27.07566,brg:179,zone:"İç körfez",
+  bottom:"Çoğunlukla kara çamur, yer yer moloz ve kum; barınak mendirek taşları",
+  fish:[
+   ["Levrek","Canlı teke (karides), silikon karides, batan jerkbait, 8–12 g yüzey sahtesi","Şamandıra altında canlı teke ya da spin / light spin"],
+   ["Çipura","Mamun, boru kurdu","Gezer kurşunlu dip takımı"],
+   ["Mırmır","Mamun, boru kurdu","Gezer kurşunlu dip takımı"],
+   ["Granyöz","Canlı teke, mamun","Şamandıralı ya da dip takımı"],
+   ["Kefal","Ekmek hamuru","Şamandıralı takım"]],
+  timing:"Gece ve alacakaranlık. Kefal ve levrek yıl boyu bulunuyor.",
+  tips:["Peynircioğlu Deresi ağzı ve barınak mendireği bilinen levrek noktaları","Barınağın solundan Bostanlı İskelesi'ne kadar levrek için atılabiliyor","Denizkent önüne özel bilgi yok; bilgiler Mavişehir kıyısı geneli için"]},
+
+ {id:"foca",name:"Yeni Foça · Balıkçı barınağı mendireği",lat:38.74398,lon:26.83840,brg:300,zone:"Foça",
+  bottom:"Kayalık; barınak içi 5–7 m, dibi çamur",
+  fish:[
+   ["Levrek","Silikon ve spin sahteleri; gece canlı teke (karides)","Spin / LRF, mendireğin açık deniz tarafı; at-çek"],
+   ["Sargoz","Mamun, boru kurdu, hamur","1 no iğne, kurşunsuz serbest takım"],
+   ["Çipura","Boru kurdu, mamun","Dip takımı, 0,36 misina"],
+   ["Kalamar","Zoka (egi)","Zoka, gece barınak içi"],
+   ["İstavrit","Çapari","Çapari, gece barınak içi"],
+   ["Kefal","Ekmek, ekmek hamuru","Şamandıralı takım"],
+   ["Karagöz","Boru kurdu, mamun; küçük silikon","Dip takımı ya da LRF"]],
+  timing:"Avcı balıklar için gün doğumundan 1 saat önce ile 2 saat sonrası; dip ve kalamar için gün batımından 1 saat önce ile gece başı. Levrek, çipura ve mırmır Eylül–Kasım; iri levrek ve kalamar kışın. Dalgalı havada mendireğin dış yüzü avcı balık için iyi.",
+  tips:["Dış mendireğin fener ucundan açık deniz tarafına at","Barınağın en sağdaki son iskelesi de önerilen bir yer","Zemin kayalık; kurşun ve takım kaybına hazırlıklı ol","Gece balığı ışıkla çekmek tebliğe göre yasak","Siren Kayalıkları ve Orak Adası fok koruma alanı; orada avlanma yasak","Alternatifler: İngiliz Burnu (Eski Foça) spin ve dip için, Gencelli Koyu rüzgârlı günler için"]}
+];
+const CASTS = [10,30,60];
+const CAST_COLORS = ["#5bc0de","#2b7bb9","#0b3d6e"];
+
+// ---- Harita ----
+const map = L.map("map",{zoomControl:true});
+const homeView = () => map.fitBounds(L.latLngBounds(SPOTS.map(s=>[s.lat,s.lon])),{padding:[30,30]});
+homeView();
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+const depthLayer = L.tileLayer.wms("https://ows.emodnet-bathymetry.eu/wms",{layers:"emodnet:mean_multicolour",format:"image/png",transparent:true,opacity:.55,attribution:"EMODnet Bathymetry"}).addTo(map);
+const contourLayer = L.tileLayer.wms("https://ows.emodnet-bathymetry.eu/wms",{layers:"emodnet:contours",format:"image/png",transparent:true,opacity:.8}).addTo(map);
+document.getElementById("lyrDepth").onchange = e => e.target.checked ? depthLayer.addTo(map) : map.removeLayer(depthLayer);
+document.getElementById("lyrContour").onchange = e => e.target.checked ? contourLayer.addTo(map) : map.removeLayer(contourLayer);
+
+const castGroup = L.layerGroup().addTo(map);
+const pinIcon = L.divIcon({className:"spot-pin",iconSize:[16,16]});
+SPOTS.forEach(s=>{
+  L.marker([s.lat,s.lon],{icon:pinIcon,title:s.name}).addTo(map).on("click",()=>openSpot(s));
+});
+
+function drawCasts(s){
+  castGroup.clearLayers();
+  const pts = CASTS.map(d=>offset(s.lat,s.lon,s.brg,d));
+  L.polyline([[s.lat,s.lon],...pts],{color:"#e0602a",weight:2,dashArray:"4 4",interactive:false}).addTo(castGroup);
+  pts.forEach((p,i)=>L.circleMarker(p,{radius:7,color:"#fff",weight:2,fillColor:CAST_COLORS[i],fillOpacity:1,bubblingMouseEvents:false})
+    .bindPopup(`<b class="pop-dist">${CASTS[i]} m</b>`,{closeButton:false,className:"dist-pop"}).addTo(castGroup));
+}
+
+// ---- Yardımcılar ----
+function offset(lat,lon,brg,m){
+  const b=brg*Math.PI/180;
+  return [lat+m*Math.cos(b)/111320, lon+m*Math.sin(b)/(111320*Math.cos(lat*Math.PI/180))];
+}
+async function getDepth(lat,lon){
+  const url=`https://rest.emodnet-bathymetry.eu/depth_sample?geom=POINT(${lon.toFixed(6)}%20${lat.toFixed(6)})`;
+  for(let i=0;i<2;i++){
+    try{const r=await fetch(url); if(r.ok){const j=await r.json(); return {avg:j.avg,src:j.reference?.identifier||""};}}catch(e){}
+  }
+  return null;
+}
+const compass = deg => ["K","KD","D","GD","G","GB","B","KB"][Math.round(deg/45)%8];
+const compassLong = deg => ["Kuzey","Kuzeydoğu","Doğu","Güneydoğu","Güney","Güneybatı","Batı","Kuzeybatı"][Math.round(deg/45)%8];
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// ---- Panel ----
+const panel = document.getElementById("panel");
+function home(){
+  panel.innerHTML = `<div class="empty">
+    <p>Noktaya dokunduğunda o kıyıda tutulan balıklar ve her balık için kullanılan yem açılır.</p>
+    <p>Denizde başka bir yere dokunursan o noktanın derinliği gösterilir.</p>
+    <p class="sec" style="margin-top:14px">Noktalar</p>
+    <div class="spotlist">${SPOTS.map(s=>`<button data-id="${s.id}"><span>${esc(s.name)}</span><small>${s.zone}</small></button>`).join("")}</div>
+  </div>`;
+  panel.querySelectorAll(".spotlist button").forEach(b=>b.onclick=()=>openSpot(SPOTS.find(s=>s.id===b.dataset.id)));
+}
+
+
+function openSpot(s){
+  map.closePopup();
+  drawCasts(s);
+  map.setView([s.lat,s.lon],16);
+
+  panel.innerHTML = `
+   <div>
+     <button class="tag" id="back" style="cursor:pointer;border:0">← Tüm noktalar</button>
+     <h2 style="margin-top:10px">${esc(s.name)}</h2>
+     <div class="tags"><span class="tag zone">${s.zone}</span></div>
+     <dl class="info"><dt>Zemin:</dt><dd>${esc(s.bottom)}</dd><dt>Atış yönü:</dt><dd id="brgText">${compassLong(s.brg)}</dd></dl>
+   </div>
+   <p class="sec">Şu an</p>
+   <div class="cond" id="cond"><div><span>Rüzgâr</span><b>…</b></div><div><span>Dalga</span><b>…</b></div><div><span>Su</span><b>…</b></div><div><span>Hava</span><b>…</b></div></div>
+   <p class="sec">Balık ve yem</p>
+   <div class="fishrows">
+     ${s.fish.map(([f,b,r])=>`<div class="fishrow"><b>${esc(f)}</b><div class="bait">${esc(b)}${r?`<span class="rig">${esc(r)}</span>`:""}</div></div>`).join("")}
+   </div>
+   <div class="block">
+     <div><h3>En iyi zaman</h3><div style="font-size:13px">${esc(s.timing)}</div></div>
+     ${s.tips.length?`<div><h3>Notlar</h3><ul class="list">${s.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:""}
+   </div>
+   <p class="legend">Haritadaki mavi noktalar kıyıdan 10, 30 ve 60 m atış mesafesini gösterir. Amatör avcılıkta en fazla 4 olta (oltada en çok 6 iğne, çaparide 15 iğne) ve kişi başı 5 kg sınırı var.</p>`;
+  document.getElementById("back").onclick=()=>{castGroup.clearLayers();homeView();home();};
+  loadConditions(s);
+}
+
+async function loadConditions(s){
+  const cells=[...document.querySelectorAll("#cond b")];
+  const set=(i,v)=>{if(cells[i]) cells[i].textContent=v;};
+  try{
+    const w=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&current=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=Europe%2FIstanbul`)).json();
+    set(0,`${Math.round(w.current.wind_speed_10m)} km/s ${compass(w.current.wind_direction_10m)}`);
+    set(3,`${Math.round(w.current.temperature_2m)}°C`);
+  }catch(e){set(0,"—");set(3,"—");}
+  try{
+    const m=await (await fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${s.lat}&longitude=${s.lon}&current=wave_height,sea_surface_temperature&timezone=Europe%2FIstanbul`)).json();
+    set(1,m.current.wave_height!=null?`${m.current.wave_height.toFixed(1)} m`:"—");
+    set(2,m.current.sea_surface_temperature!=null?`${m.current.sea_surface_temperature.toFixed(1)}°C`:"—");
+  }catch(e){set(1,"—");set(2,"—");}
+}
+
+// Haritada herhangi bir yere tıklayınca derinlik
+map.on("click",async e=>{
+  const pop=L.popup().setLatLng(e.latlng).setContent("Derinlik sorgulanıyor…").openOn(map);
+  const d=await getDepth(e.latlng.lat,e.latlng.lng);
+  let html;
+  if(!d) html="Derinlik alınamadı.";
+  else if(d.avg>=-0.5) html="Bu nokta için derinlik verisi yok.";
+  else html=`<div class="pop">Derinlik <b>${Math.abs(d.avg).toFixed(1)} m</b><br><small>${d.src} · EMODnet</small></div>`;
+  pop.setContent(html);
+});
+
+home();
+</script>
+</body>
+</html>
